@@ -2,6 +2,7 @@
 from __future__ import annotations
 import os,sys,json,sqlite3,threading,secrets,time,uuid,hashlib,webbrowser,zipfile,shutil,subprocess,urllib.parse,urllib.request,urllib.error,base64,re,difflib,mimetypes
 from pathlib import Path
+from contextlib import contextmanager
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from packet_codec import *
 import forge_core as fc
@@ -12,8 +13,14 @@ import engine as dag
 BASE=Path(__file__).resolve().parent
 HOME.mkdir(parents=True,exist_ok=True)
 DB=HOME/"studio.sqlite3";TOKEN=secrets.token_urlsafe(32)
+@contextmanager
 def db():
-    c=sqlite3.connect(DB,timeout=15);c.row_factory=sqlite3.Row;return c
+    c=sqlite3.connect(DB,timeout=15);c.row_factory=sqlite3.Row
+    try:
+        with c:
+            yield c
+    finally:
+        c.close()
 def setup():
     with db() as c:
         c.executescript("""PRAGMA journal_mode=WAL;
