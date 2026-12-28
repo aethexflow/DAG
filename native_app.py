@@ -590,9 +590,29 @@ class StudioWindow(QMainWindow):
         save.clicked.connect(store);l.addWidget(buttons);d.exec()
     def closeEvent(self,event):
         if (self.job or self.dirty) and QMessageBox.question(self,"Exit AethexFlow","Stop active tasks and discard unsaved source changes?")!=QMessageBox.StandardButton.Yes:event.ignore();return
+        self.timer.stop();self.runtime_timer.stop();self.preview_timer.stop()
+        self.preview=None
         backend.cleanup();event.accept()
+    def dispose_native(self):
+        """Release the page/view before its private profile and the Qt application."""
+        import shiboken6
+        self.timer.stop();self.runtime_timer.stop();self.preview_timer.stop()
+        self.preview=None
+        if shiboken6.isValid(self.web):
+            self.web.stop()
+            shiboken6.delete(self.web)
+        if shiboken6.isValid(self.web_profile):
+            shiboken6.delete(self.web_profile)
 def main():
-    app=QApplication(sys.argv);app.setApplicationName("AethexFlow Studio");app.setStyle("Fusion");app.setStyleSheet(STYLE);window=StudioWindow();window.show();return app.exec()
+    import shiboken6
+    app=QApplication(sys.argv);app.setApplicationName("AethexFlow Studio");app.setStyle("Fusion");app.setStyleSheet(STYLE)
+    window=StudioWindow();window.show()
+    try:
+        return app.exec()
+    finally:
+        window.dispose_native()
+        shiboken6.delete(window)
+        app.processEvents()
 if __name__=="__main__":
     try:raise SystemExit(main())
     except (SystemExit,KeyboardInterrupt):raise

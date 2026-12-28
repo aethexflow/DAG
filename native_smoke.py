@@ -46,8 +46,11 @@ def main():
             assert result==["Native fixture"], f"Qt preview did not render fixture: {result}"
             print("PASS: actual native Qt window, seven tabs, project opening, graph controls and WebEngine DOM")
         finally:
-            window.close();app.processEvents();studio.cleanup()
-            window.deleteLater();app.processEvents()
+            import shiboken6
+            window.close()
+            window.dispose_native()
+            shiboken6.delete(window)
+            app.processEvents()
     return 0
 if __name__=="__main__":
     raise SystemExit(main())
