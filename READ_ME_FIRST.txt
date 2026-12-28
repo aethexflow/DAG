@@ -49,3 +49,12 @@ If native startup fails, the launcher opens a setup/error window and
 records actual errors in:
 %USERPROFILE%\.aethexflow_forge\native-launch.log
 The installed native desktop is launched directly after successful setup.
+
+UI ATTACHER
+Open the UI Attacher tab. Drag a block or DAG node into the page,
+edit HTML/CSS/JavaScript or inspect an element visually, save reusable
+blocks locally, and generate or modify a block with your configured GGUF.
+Create controls for entire DAG creates bound inputs/results, Run and status.
+Export UI + DAG creates an independent build.py package; run it for live
+workflow execution. Attach to HTML embeds the static UI with rollback;
+it does not automatically integrate every framework's backend.

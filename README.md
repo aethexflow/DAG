@@ -34,3 +34,14 @@ python release_gate.py package
 ## Scope and trust
 
 The native application uses direct Python backend calls. Embedded WebEngine serves website preview, not the application UI. Generated DAG ZIPs contain standalone build.py. Local AI can inspect, modify, run and verify project code; scripted model tests cannot guarantee repair of arbitrary projects. Commands run with local OS permissions; workspace path checks are not an OS sandbox. Use an external VM for untrusted third-party code. Settings and history remain in the user home directory (or AFX_FORGE_HOME). No local models, credentials or workspace data are included.
+
+
+## Visual UI Attacher
+
+Open **UI Attacher** in the unified native desktop. Create multiple pages for a project, drag built-in components, saved library components or existing DAG nodes into the page order or live preview. Drop an Input node for an editable field, any other node for its runtime result, or use **Create controls for entire DAG** to add bound controls, Run and status in one action. Reorder by drag/drop or arrows. Set page columns/background and block spans. Inspect a rendered element and apply text or inline CSS, or edit the block's HTML/CSS/JavaScript. Applied changes persist under the project’s `ui_pages/` directory; Undo restores the prior page edit.
+
+The local GGUF assistant creates or revises one block at a time using its current source and available workflow nodes. It uses your existing selected llama-server; responses are validated, so malformed or invalid binding responses are reported rather than applied. Save a block in the reusable local library, export as JSON, or import an existing local HTML fragment (inline HTML/CSS/JS). External assets and framework modules are not automatically bundled. Imported JavaScript is executable; only use trusted files. Library favorites can be rebound to a different project's DAG.
+
+**Export UI + DAG** creates an independent ZIP containing `build.py`, the UI and workflow JSON, runtime source, static index.html and project source/resources. Run `python build.py` to open the functional loopback interface; the page runs the selected workflow via a session-token and same-origin-protected local server. `index.html` alone is a static preview. **Attach to HTML** inserts the saved static component page in an existing local HTML page via a sandboxed iframe with source rollback. Use the exported live app for bound execution or the source agent to integrate into a different framework. Arbitrary React/Vue/desktop UIs are not automatically converted into editable HTML blocks; extract the component or use the existing source adapters.
+
+The release gate checks the block library, actual input-to-DAG-to-result execution, source bundle, independent build.py, and real Windows Qt drag/drop handler, visual edit and preview workflow. AI orchestration is tested against a scripted response, not a particular real GGUF model.

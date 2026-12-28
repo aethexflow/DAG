@@ -10,6 +10,7 @@ from PySide6.QtWebEngineCore import QWebEnginePage,QWebEngineProfile
 import studio as backend
 from packet_codec import encode
 import engine as dag
+from ui_attacher import UIComposer
 
 BASE=Path(__file__).resolve().parent
 STYLE="""
@@ -152,7 +153,7 @@ class StudioWindow(QMainWindow):
         self.tree=QTreeWidget();self.tree.setHeaderLabels(["Project files","Size"]);self.tree.header().setSectionResizeMode(0,QHeaderView.ResizeMode.Stretch);self.tree.header().setSectionResizeMode(1,QHeaderView.ResizeMode.ResizeToContents);self.tree.itemDoubleClicked.connect(self.tree_open);sl.addWidget(self.tree,1)
         self.types=label("No project","muted");self.types.setWordWrap(True);sl.addWidget(self.types);split.addWidget(side)
         self.tabs=QTabWidget();self.tabs.setDocumentMode(True);split.addWidget(self.tabs);split.setSizes([285,1275]);split.setStretchFactor(1,1)
-        self.home_tab();self.chat_tab();self.dag_tab();self.visual_tab();self.code_tab();self.research_tab();self.build_tab()
+        self.home_tab();self.chat_tab();self.dag_tab();self.visual_tab();self.ui_composer=UIComposer(self);self.tabs.addTab(self.ui_composer,"UI Attacher");self.tabs.currentChanged.connect(lambda _:self.ui_composer.activate() if self.tabs.currentWidget()==self.ui_composer else None);self.code_tab();self.research_tab();self.build_tab()
         logbox=QWidget();ll=layout_of(logbox,margins=(12,0,12,9));row=QHBoxLayout();row.addWidget(label("EXECUTION","section"));self.job_label=label("Ready","muted");row.addWidget(self.job_label);row.addStretch();row.addWidget(button("Pause next",lambda:self.job_action("pause")));row.addWidget(button("Resume",lambda:self.job_action("resume")));row.addWidget(button("Stop",lambda:self.job_action("stop"),danger=True));row.addWidget(button("Clear",lambda:self.log.clear()));ll.addLayout(row);self.log=QPlainTextEdit();self.log.setReadOnly(True);mono(self.log);self.log.setMaximumHeight(158);ll.addWidget(self.log);outer.addWidget(logbox)
         self.statusBar().showMessage("Local workspace · no cloud model connection");self.refresh_projects()
         recent=self.init.get("recent")
@@ -260,7 +261,7 @@ class StudioWindow(QMainWindow):
         if self.dirty and QMessageBox.question(self,"Unsaved file","Discard unsaved editor changes?")!=QMessageBox.StandardButton.Yes:self.refresh_projects();return
         if self.pid and self.pid!=pid:self.req("preview_close")
         self.pid=pid;self.chat=None;self.file_path=None;self.dirty=False;self.preview=None;self.selection=None;self.attachments=[];self.attachment_label.setText("No attachments");self.web.setUrl(QUrl("about:blank"));self.edit.blockSignals(True);self.edit.clear();self.edit.blockSignals(False);self.code_title.setText("Select a file");self.packet.clear();self.refresh_projects()
-        self.refresh_project();self.canvas.graph=self.req("graph")["graph"];self.graph_name.setText(self.canvas.graph.get("name","Workflow"));self.canvas.states={};self.canvas.redraw();self.show_node(None);self.load_chats();self.refresh_jobs();self.tabs.setCurrentWidget(self.home)
+        self.refresh_project();self.canvas.graph=self.req("graph")["graph"];self.graph_name.setText(self.canvas.graph.get("name","Workflow"));self.canvas.states={};self.canvas.redraw();self.show_node(None);self.load_chats();self.refresh_jobs();self.ui_composer.set_project(pid);self.tabs.setCurrentWidget(self.home)
     def refresh_project(self):
         if not self.pid:return
         def apply(r):
@@ -592,12 +593,14 @@ class StudioWindow(QMainWindow):
         if (self.job or self.dirty) and QMessageBox.question(self,"Exit AethexFlow","Stop active tasks and discard unsaved source changes?")!=QMessageBox.StandardButton.Yes:event.ignore();return
         self.timer.stop();self.runtime_timer.stop();self.preview_timer.stop()
         self.preview=None
+        self.ui_composer.close_host()
         backend.cleanup();event.accept()
     def dispose_native(self):
         """Release the page/view before its private profile and the Qt application."""
         import shiboken6
         self.timer.stop();self.runtime_timer.stop();self.preview_timer.stop()
         self.preview=None
+        self.ui_composer.dispose()
         if shiboken6.isValid(self.web):
             self.web.stop()
             shiboken6.delete(self.web)

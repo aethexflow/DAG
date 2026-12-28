@@ -12,7 +12,7 @@ REQUIRED = (
     "packet_protocol/original/README(3).md", "packet_protocol/original/codec.ts",
     "packet_protocol/original/packet.ts", "packet_protocol/original/packet-schema.json",
     "selftest.py", "integration_test.py", "runtime_test.py",
-    "native_smoke.py", "release_gate.py",
+    "native_smoke.py", "release_gate.py", "ui_blocks.py", "ui_attacher.py", "ui_blocks_test.py",
 )
 def check():
     for name in REQUIRED:
@@ -25,6 +25,10 @@ def check():
             json.loads(p.read_text(encoding="utf-8"))
     for name in ("inspector.js", "source_adapter.cjs"):
         subprocess.run(["node", "--check", str(ROOT / name)], check=True)
+    from ui_blocks import SCRIPT
+    with tempfile.TemporaryDirectory() as d:
+        script=Path(d)/"visual-preview.js";script.write_text(SCRIPT,encoding="utf-8")
+        subprocess.run(["node","--check",str(script)],check=True)
     print(f"PASS: {len(REQUIRED)} required distribution assets, Python/JavaScript syntax, JSON parse")
 def adapter():
     with tempfile.TemporaryDirectory() as d:
