@@ -70,6 +70,6 @@ def run():
             assert json.loads((dest/"project/output/value.json").read_text())==22
         finally:
             proc.terminate();proc.wait(timeout=10);proc.stdout.close();proc.stderr.close()
-    print("PASS: persisted reusable UI blocks, HTML import, AI JSON orchestration (scripted model), block reorder, private live input→DAG→result, independent exported build.py web UI")
+    print("PASS: persisted reusable UI blocks, HTML import, AI JSON orchestration (scripted model), block reorder, private live input-to-DAG-to-result, independent exported build.py web UI")
 
 if __name__=="__main__":run()
