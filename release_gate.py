@@ -1,6 +1,6 @@
 """Source manifest, syntax check, real JSX smoke test and release package."""
 from __future__ import annotations
-import argparse, hashlib, json, subprocess, tempfile, zipfile
+import argparse, base64, hashlib, json, subprocess, tempfile, zipfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 REQUIRED = (
@@ -12,7 +12,7 @@ REQUIRED = (
     "packet_protocol/original/README(3).md", "packet_protocol/original/codec.ts",
     "packet_protocol/original/packet.ts", "packet_protocol/original/packet-schema.json",
     "selftest.py", "integration_test.py", "runtime_test.py",
-    "native_smoke.py", "release_gate.py", "ui_blocks.py", "ui_attacher.py", "ui_blocks_test.py",
+    "native_smoke.py", "release_gate.py", "ui_blocks.py", "ui_attacher.py", "ui_blocks_test.py", "build.py", "bootstrap_test.py",
 )
 def check():
     for name in REQUIRED:
@@ -47,6 +47,18 @@ def adapter():
         styled = call("edit", {"source":source,"candidate":hits[0],"op":"style","value":"color: blue; font-size: 20px;"})["source"]
         assert '"color":"blue"' in styled and '"fontSize":"20px"' in styled, styled
         print("PASS: actual Babel JSX/TSX source mapping and edits, PostCSS style parsing")
+def bootstrap():
+    from build import make_payload, verify_archive
+    raw=make_payload(ROOT);verify_archive(raw)
+    template=(ROOT/"build.py").read_text(encoding="utf-8")
+    code=template.replace('PACKED_SOURCE_B64 = ""  # PAYLOAD','PACKED_SOURCE_B64 = '+repr(base64.b64encode(raw).decode("ascii"))+'  # PAYLOAD',1)
+    code=code.replace('PACKED_SOURCE_SHA256 = ""  # PAYLOAD_HASH','PACKED_SOURCE_SHA256 = '+repr(hashlib.sha256(raw).hexdigest())+'  # PAYLOAD_HASH',1)
+    compile(code,"build.py","exec")
+    out=ROOT/"dist";out.mkdir(exist_ok=True);p=out/"build.py";p.write_text(code,encoding="utf-8")
+    p.with_suffix(".py.sha256").write_text(hashlib.sha256(p.read_bytes()).hexdigest()+"  build.py\n",encoding="utf-8")
+    print("PASS: complete single-file builder generated: "+str(p))
+    return p
+
 def package():
     check()
     out = ROOT / "dist"
@@ -67,7 +79,8 @@ def package():
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     archive.with_suffix(".zip.sha256").write_text(f"{digest}  {archive.name}\n", encoding="utf-8")
     print(f"PASS: {len(files)} source files packaged and round-trip verified: {archive}")
+    bootstrap()
 if __name__ == "__main__":
     cli=argparse.ArgumentParser()
-    cli.add_argument("action",choices=("check","adapter","package"))
+    cli.add_argument("action",choices=("check","adapter","package","bootstrap"))
     globals()[cli.parse_args().action]()

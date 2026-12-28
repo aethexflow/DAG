@@ -32,6 +32,8 @@ jobs:
         run: python integration_test.py
       - name: Visual UI block composer and independent bound workflow
         run: python ui_blocks_test.py
+      - name: Standalone installer integrity and upgrade behavior
+        run: python bootstrap_test.py
       - name: Runtime lifecycle (mock, POSIX)
         if: runner.os == 'Linux'
         run: python runtime_test.py
@@ -49,13 +51,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install actual Qt desktop dependencies
-        run: python -m pip install -r requirements-desktop.txt
-      - name: Construct native GUI and render local preview
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate standalone installer
+        run: python release_gate.py bootstrap
+      - name: Install from standalone file and exercise actual native desktop
         env:
           QT_QPA_PLATFORM: offscreen
           QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu
-        run: python native_smoke.py
+          AFX_FORGE_HOME: ${{ runner.temp }}/afx-state
+        run: python dist/build.py --headless --target "${{ runner.temp }}/AethexFlow Studio" --no-launch --verify --force-portable-node
 
   package:
     name: Verified source release artifact
@@ -78,4 +84,6 @@ jobs:
           path: |
             dist/AethexFlow_Studio_Native.zip
             dist/AethexFlow_Studio_Native.zip.sha256
+            dist/build.py
+            dist/build.py.sha256
           if-no-files-found: error

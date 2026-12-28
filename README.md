@@ -45,3 +45,17 @@ The local GGUF assistant creates or revises one block at a time using its curren
 **Export UI + DAG** creates an independent ZIP containing `build.py`, the UI and workflow JSON, runtime source, static index.html and project source/resources. Run `python build.py` to open the functional loopback interface; the page runs the selected workflow via a session-token and same-origin-protected local server. `index.html` alone is a static preview. **Attach to HTML** inserts the saved static component page in an existing local HTML page via a sandboxed iframe with source rollback. Use the exported live app for bound execution or the source agent to integrate into a different framework. Arbitrary React/Vue/desktop UIs are not automatically converted into editable HTML blocks; extract the component or use the existing source adapters.
 
 The release gate checks the block library, actual input-to-DAG-to-result execution, source bundle, independent build.py, and real Windows Qt drag/drop handler, visual edit and preview workflow. AI orchestration is tested against a scripted response, not a particular real GGUF model.
+
+
+## One-file installer
+
+Download the generated **build.py** from a successful Release gate artifact (not the old workflow-export build.py). It contains the full versioned source distribution, including UI Attacher. Double-click to choose your installation folder and Python 3.10+ interpreter. It verifies and unpacks all source files, creates a private Python virtual environment, installs missing Qt/WebEngine and Babel/PostCSS, reuses installed Node/npm or downloads the official portable Windows Node.js LTS with SHA-256 verification. Select existing llama-server/GGUF/mmproj paths, or use the optional official CPU llama.cpp download for Windows. Model weights are not included or hardcoded. It writes the stable native `AethexFlow Studio.pyw` launcher in the selected folder, keeps saved model selections local, and starts Studio directly. Future runs reuse verified files; changes to installed source are preserved in the old folder when a clean copy is required.
+
+The builder source in the checkout is also runnable with the full repository present, but the release gate generates a genuinely standalone embedded build.py. Windows x64/ARM64 portable runtime downloads are supported; on other OSes use an already-installed Node/npm and llama-server. Setup requires internet only for missing dependencies. A valid local GGUF model is needed for inference. The optional upstream llama.cpp release must publish a SHA-256 digest; the installer will not silently accept an unchecked binary.
+
+```sh
+python release_gate.py bootstrap
+python dist/build.py --headless --target ./studio-install --no-launch
+```
+
+For CI the builder installs the actual desktop runtime and adapters, then verifies the source editor and native UI. The model is not downloaded by default.

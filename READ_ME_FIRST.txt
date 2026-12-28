@@ -58,3 +58,12 @@ Create controls for entire DAG creates bound inputs/results, Run and status.
 Export UI + DAG creates an independent build.py package; run it for live
 workflow execution. Attach to HTML embeds the static UI with rollback;
 it does not automatically integrate every framework's backend.
+
+
+INSTALLER OPTION
+The successful release artifact also contains a standalone build.py.
+Open it to unpack the entire source, install missing dependencies,
+reuse selected local model/runtime, and launch the native application.
+After installation use the AethexFlow Studio.pyw launcher in the chosen
+installation folder. An internet connection is needed for missing
+addons, not for ordinary local workspace use.
