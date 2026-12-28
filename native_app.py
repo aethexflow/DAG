@@ -1,9 +1,9 @@
 """AethexFlow Studio: one native Qt workspace, direct Python backend."""
 from __future__ import annotations
-import os,sys,json,traceback,threading,re,uuid,math,time
+import os,sys,json,traceback,threading,re,uuid,math,time,html
 from pathlib import Path
 from PySide6.QtCore import Qt,QTimer,Signal,QObject,QPointF,QRectF,QUrl
-from PySide6.QtGui import QAction,QBrush,QColor,QFont,QPen,QPainter,QPainterPath,QSyntaxHighlighter,QTextCharFormat,QTextCursor
+from PySide6.QtGui import QAction,QBrush,QColor,QFont,QPen,QPainter,QPainterPath,QSyntaxHighlighter,QTextCharFormat,QTextCursor,QKeySequence,QShortcut
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QSplitter,QLabel,QPushButton,QToolButton,QComboBox,QLineEdit,QPlainTextEdit,QTextBrowser,QTreeWidget,QTreeWidgetItem,QListWidget,QListWidgetItem,QTabWidget,QStackedWidget,QFormLayout,QScrollArea,QFileDialog,QMessageBox,QInputDialog,QDialog,QDialogButtonBox,QTableWidget,QTableWidgetItem,QHeaderView,QCheckBox,QGraphicsView,QGraphicsScene,QGraphicsItem,QGraphicsRectItem,QGraphicsEllipseItem,QGraphicsTextItem,QGraphicsPathItem,QGroupBox,QFrame,QSpinBox,QDoubleSpinBox)
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWebEngineCore import QWebEnginePage,QWebEngineProfile
@@ -11,33 +11,49 @@ import studio as backend
 from packet_codec import encode
 import engine as dag
 from ui_attacher import UIComposer
+from workspace import intent,home_paths
+from voice import Recorder,Speech
 
 BASE=Path(__file__).resolve().parent
 STYLE="""
-QWidget {background:#101722;color:#eaf0f7;font-family:'Segoe UI';font-size:13px;}
-QMainWindow{background:#101722}
-QToolTip {background:#283749;color:#f4f8fc;border:1px solid #53657a;padding:6px;}
-QPushButton,QToolButton {background:#243346;border:1px solid #3a4e64;border-radius:7px;padding:8px 13px;font-weight:500;}
-QPushButton:hover,QToolButton:hover{background:#30455b;border-color:#6f91aa}
-QPushButton:disabled{color:#728090;background:#1a2532}
-QPushButton[primary="true"]{background:#69dfba;border-color:#69dfba;color:#0e3028;font-weight:700}
-QPushButton[primary="true"]:hover{background:#92f1d5}
-QPushButton[danger="true"]{color:#ff98a6;border-color:#764653}
-QLineEdit,QPlainTextEdit,QTextBrowser,QComboBox,QSpinBox,QDoubleSpinBox{background:#111b28;border:1px solid #3a4e64;border-radius:7px;padding:7px;selection-background-color:#376b75;}
-QLineEdit:focus,QPlainTextEdit:focus,QComboBox:focus{border-color:#69dfba}
-QListWidget,QTreeWidget,QTableWidget{background:#15202e;border:0;alternate-background-color:#192838;outline:none;}
-QListWidget::item,QTreeWidget::item{padding:6px;border-radius:4px;}
-QListWidget::item:selected,QTreeWidget::item:selected,QTableWidget::item:selected{background:#2d4f58;color:#e9fff8}
-QHeaderView::section{background:#233447;color:#becddd;border:0;border-bottom:1px solid #43566b;padding:7px}
-QTabWidget::pane{border:1px solid #314256;border-radius:8px;background:#142030}
-QTabBar::tab{background:#202e40;padding:10px 18px;color:#aebed0;margin-right:3px;border-top-left-radius:6px;border-top-right-radius:6px}
-QTabBar::tab:selected{background:#31515a;color:#aff5db}
-QSplitter::handle{background:#2e4055;width:4px;height:4px}
-QScrollBar:vertical{background:#15202e;width:11px}QScrollBar::handle:vertical{background:#45596e;border-radius:5px;min-height:22px}QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0}
-QGroupBox {border:1px solid #32475d;border-radius:9px;margin-top:12px;padding:12px;font-weight:600;}QGroupBox::title{subcontrol-origin:margin;left:10px;padding:0 5px;color:#9fb6cc;}
-QLabel[muted="true"]{color:#9fb0c1} QLabel[heading="true"]{font-size:21px;font-weight:700} QLabel[section="true"]{font-size:12px;font-weight:700;color:#aec4d8;letter-spacing:1px}
-QStatusBar{background:#182334;color:#a5bad0}
+QWidget {background:#141820;color:#e8ecf4;font-family:'Segoe UI';font-size:12px;}
+QMainWindow{background:#141820}
+QWidget#commandBar{background:#1e2330;border-bottom:1px solid #333a4b}
+QWidget#workspacePanel{background:#1b202b;border-right:1px solid #303848}
+QToolTip {background:#2d3446;color:#f3f6ff;border:1px solid #555e73;padding:6px;}
+QPushButton,QToolButton {background:#2a3040;border:1px solid #3d465a;border-radius:6px;padding:6px 11px;font-weight:500;}
+QPushButton:hover,QToolButton:hover{background:#39455b;border-color:#818cf8}
+QPushButton:disabled{color:#737a89;background:#242a35;border-color:#2b3240}
+QPushButton[primary="true"]{background:#8c9bff;border-color:#8c9bff;color:#11162a;font-weight:700}
+QPushButton[primary="true"]:hover{background:#aab5ff}
+QPushButton[danger="true"]{color:#fca5b5;border-color:#63404a}
+QPushButton#voiceButton[recording="true"]{background:#b64062;color:white;border-color:#f18aa3}
+QLineEdit,QPlainTextEdit,QTextBrowser,QComboBox,QSpinBox,QDoubleSpinBox{background:#11151d;border:1px solid #383f51;border-radius:7px;padding:6px;selection-background-color:#485684;}
+QLineEdit:focus,QPlainTextEdit:focus,QComboBox:focus{border-color:#8c9bff}
+QTextBrowser#chatHistory{background:#171b25;border:0;border-radius:10px;padding:12px}
+QPlainTextEdit#composer{background:#1c2230;border:1px solid #454e65;border-radius:9px;padding:9px;font-size:14px}
+QListWidget,QTreeWidget,QTableWidget{background:#1b202b;border:0;alternate-background-color:#252b3a;outline:none;}
+QListWidget::item,QTreeWidget::item{padding:5px;border-radius:4px;}
+QListWidget::item:selected,QTreeWidget::item:selected,QTableWidget::item:selected{background:#414c78;color:#f4f5ff}
+QHeaderView::section{background:#242b3a;color:#aeb9d0;border:0;border-bottom:1px solid #3b4458;padding:6px}
+QTabWidget::pane{border:0;background:#171b25}
+QTabBar::tab{background:#1e2431;padding:11px 13px;color:#a9b2c6;margin-right:1px;border-bottom:2px solid transparent}
+QTabBar::tab:selected{background:#292f43;color:#c1caff;border-bottom:2px solid #8c9bff}
+QTabBar::tab:hover{background:#2a3143}
+QSplitter::handle{background:#303848;width:3px;height:3px}
+QScrollBar:vertical{background:#171b25;width:9px}QScrollBar::handle:vertical{background:#444e63;border-radius:4px;min-height:25px}QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0}
+QGroupBox {border:1px solid #353d50;border-radius:9px;margin-top:12px;padding:12px;font-weight:600;}QGroupBox::title{subcontrol-origin:margin;left:10px;padding:0 5px;color:#b6c1e0;}
+QLabel[muted="true"]{color:#a6b0c4} QLabel[heading="true"]{font-size:19px;font-weight:700} QLabel[section="true"]{font-size:11px;font-weight:700;color:#a9b5ce;letter-spacing:1px}
+QLabel#runtimeBadge{color:#98e2c4;background:#20382f;border-radius:6px;padding:5px 8px;}
+QStatusBar{background:#1c222e;color:#aeb9ce}
 """
+class PromptEdit(QPlainTextEdit):
+    submitted=Signal()
+    def keyPressEvent(self,event):
+        if event.key() in (Qt.Key.Key_Return,Qt.Key.Key_Enter) and not (event.modifiers()&Qt.KeyboardModifier.ShiftModifier):
+            self.submitted.emit();event.accept();return
+        super().keyPressEvent(event)
+
 def label(text="",kind=None):
     w=QLabel(text)
     if kind:w.setProperty(kind,True)
@@ -138,26 +154,35 @@ class GraphCanvas(QWidget):
 
 class StudioWindow(QMainWindow):
     def __init__(self):
-        super().__init__();self.setWindowTitle("AethexFlow Studio  •  Native Workspace");self.resize(1560,960);self.setMinimumSize(1000,680)
-        self.pid=None;self.project_path=None;self.profile={};self.files=[];self.file_path=None;self.file_hash=None;self.file_binary=False;self.dirty=False;self.chat=None;self.attachments=[];self.job=None;self.offset=0;self.preview=None;self.selection=None;self.preview_nonce=None;self.candidates=[];self.chat_live="";self.packet_offset=0;self.packet_next=0;self.packet_total=0;self.loading=False;self.signals=Signals();self.signals.done.connect(self.async_done);self.callbacks={};self.native_profiles=[]
-        self.init=backend.route("init",{});self.settings=self.init["settings"]
+        super().__init__();self.setWindowTitle("AethexFlow Studio  •  Native Workspace");self.resize(1370,820);self.setMinimumSize(940,620);self.setAcceptDrops(True)
+        self.pid=None;self.project_path=None;self.profile={};self.files=[];self.entries=[];self.file_path=None;self.file_hash=None;self.file_binary=False;self.dirty=False;self.chat=None;self.attachments=[];self.job=None;self.offset=0;self.preview=None;self.selection=None;self.preview_nonce=None;self.candidates=[];self.chat_live="";self.packet_offset=0;self.packet_next=0;self.packet_total=0;self.loading=False;self.signals=Signals();self.signals.done.connect(self.async_done);self.callbacks={};self.native_profiles=[];self.recorder=Recorder();self.speech=Speech();self.recording=False;self.transcribing=False;self.voice_origin=False;self.tts=None;self.chat_rows=[]
+        self.init=backend.route("init",{});self.settings=self.init["settings"];self.paths=self.init["paths"]
         host=QWidget();self.setCentralWidget(host);outer=layout_of(host,margins=(0,0,0,0),spacing=0)
         # Native command bar, with a visible project selector and actual runtime state.
-        bar=QWidget();bl=layout_of(bar,False,(16,10,16,10));brand=label("AethexFlow  /  Studio", "heading");bl.addWidget(brand);bl.addSpacing(10)
-        self.project_combo=QComboBox();self.project_combo.setMinimumWidth(220);self.project_combo.currentIndexChanged.connect(self.project_changed);bl.addWidget(self.project_combo)
-        bl.addWidget(button("Open folder",self.open_folder));bl.addWidget(button("New project",self.new_project));bl.addWidget(button("Import ZIP",self.import_zip));bl.addStretch(1)
-        self.runtime_badge=label("GGUF · checking","muted");bl.addWidget(self.runtime_badge);bl.addWidget(button("Local AI settings",self.settings_dialog));bl.addWidget(button("Export project",self.export_project,True));outer.addWidget(bar)
+        bar=QWidget();bar.setObjectName("commandBar");bl=layout_of(bar,False,(14,8,14,8));brand=label("AethexFlow Studio", "heading");bl.addWidget(brand);bl.addSpacing(10)
+        self.project_combo=QComboBox();self.project_combo.setMinimumWidth(170);self.project_combo.setMaximumWidth(245);self.project_combo.currentIndexChanged.connect(self.project_changed);bl.addWidget(self.project_combo)
+        bl.addWidget(button("Open",self.open_folder));bl.addWidget(button("+ Project",self.new_project));bl.addWidget(button("Import",self.import_zip));bl.addStretch(1)
+        self.runtime_badge=label("AI · checking","muted");self.runtime_badge.setObjectName("runtimeBadge");bl.addWidget(self.runtime_badge);bl.addWidget(button("Settings",self.settings_dialog));bl.addWidget(button("Export",self.export_project,True));outer.addWidget(bar)
         split=QSplitter(Qt.Orientation.Horizontal);outer.addWidget(split,1)
-        side=QWidget();sl=layout_of(side,margins=(12,12,8,12));sl.addWidget(label("WORKSPACE","section"));self.search=QLineEdit();self.search.setPlaceholderText("Find a file…");self.search.textChanged.connect(self.render_tree);sl.addWidget(self.search)
+        side=QWidget();side.setObjectName("workspacePanel");sl=layout_of(side,margins=(10,12,8,10));sl.addWidget(label("PROJECT FILES","section"));self.search=QLineEdit();self.search.setPlaceholderText("Find a file…");self.search.textChanged.connect(self.render_tree);sl.addWidget(self.search)
         sr=QHBoxLayout();sr.addWidget(button("+ File",self.new_file));sr.addWidget(button("Import",self.import_file));sr.addWidget(button("↻",self.refresh_project));sl.addLayout(sr)
-        self.tree=QTreeWidget();self.tree.setHeaderLabels(["Project files","Size"]);self.tree.header().setSectionResizeMode(0,QHeaderView.ResizeMode.Stretch);self.tree.header().setSectionResizeMode(1,QHeaderView.ResizeMode.ResizeToContents);self.tree.itemDoubleClicked.connect(self.tree_open);sl.addWidget(self.tree,1)
+        self.tree=QTreeWidget();self.tree.setHeaderLabels(["Name","Size"]);self.tree.header().setSectionResizeMode(0,QHeaderView.ResizeMode.Stretch);self.tree.header().setSectionResizeMode(1,QHeaderView.ResizeMode.ResizeToContents);self.tree.itemDoubleClicked.connect(self.tree_open);sl.addWidget(self.tree,1);self.path_label=label("","muted");self.path_label.setWordWrap(True);sl.addWidget(self.path_label);sl.addWidget(button("Open project folder",self.reveal_project))
         self.types=label("No project","muted");self.types.setWordWrap(True);sl.addWidget(self.types);split.addWidget(side)
-        self.tabs=QTabWidget();self.tabs.setDocumentMode(True);split.addWidget(self.tabs);split.setSizes([285,1275]);split.setStretchFactor(1,1)
+        self.tabs=QTabWidget();self.tabs.setDocumentMode(True);split.addWidget(self.tabs);split.setSizes([230,1140]);split.setStretchFactor(1,1)
         self.home_tab();self.chat_tab();self.dag_tab();self.visual_tab();self.ui_composer=UIComposer(self);self.tabs.addTab(self.ui_composer,"UI Attacher");self.tabs.currentChanged.connect(lambda _:self.ui_composer.activate() if self.tabs.currentWidget()==self.ui_composer else None);self.code_tab();self.research_tab();self.build_tab()
-        logbox=QWidget();ll=layout_of(logbox,margins=(12,0,12,9));row=QHBoxLayout();row.addWidget(label("EXECUTION","section"));self.job_label=label("Ready","muted");row.addWidget(self.job_label);row.addStretch();row.addWidget(button("Pause next",lambda:self.job_action("pause")));row.addWidget(button("Resume",lambda:self.job_action("resume")));row.addWidget(button("Stop",lambda:self.job_action("stop"),danger=True));row.addWidget(button("Clear",lambda:self.log.clear()));ll.addLayout(row);self.log=QPlainTextEdit();self.log.setReadOnly(True);mono(self.log);self.log.setMaximumHeight(158);ll.addWidget(self.log);outer.addWidget(logbox)
+        logbox=QWidget();ll=layout_of(logbox,margins=(10,3,10,5),spacing=4);row=QHBoxLayout()
+        self.log_toggle=button("Activity ▸",self.toggle_log);row.addWidget(self.log_toggle);self.job_label=label("Ready","muted");row.addWidget(self.job_label,1)
+        row.addWidget(button("Pause",lambda:self.job_action("pause")));row.addWidget(button("Resume",lambda:self.job_action("resume")));row.addWidget(button("Stop",lambda:self.job_action("stop"),danger=True));ll.addLayout(row)
+        self.log=QPlainTextEdit();self.log.setReadOnly(True);mono(self.log);self.log.setMaximumHeight(125);self.log.setVisible(False);ll.addWidget(self.log);outer.addWidget(logbox)
         self.statusBar().showMessage("Local workspace · no cloud model connection");self.refresh_projects()
         recent=self.init.get("recent")
-        if recent:self.select_project(recent)
+        if recent:
+            try:self.select_project(recent)
+            except Exception as e:self.pid=None;self.message(str(e))
+        if not self.pid:
+            r=self.req("create",name="My workspace");self.select_project(r["project"])
+        self.tabs.setCurrentWidget(self.chat_page)
+        self.mic_shortcut=QShortcut(QKeySequence("Ctrl+Shift+M"),self);self.mic_shortcut.activated.connect(self.toggle_voice)
         self.timer=QTimer(self);self.timer.timeout.connect(self.poll);self.timer.start(450);self.runtime_timer=QTimer(self);self.runtime_timer.timeout.connect(self.runtime_status);self.runtime_timer.start(1400)
         self.preview_timer=QTimer(self);self.preview_timer.timeout.connect(self.poll_preview);self.preview_timer.start(350)
         QTimer.singleShot(100,self.runtime_status)
@@ -183,20 +208,66 @@ class StudioWindow(QMainWindow):
             if fn:fn(result["value"])
             self.statusBar().showMessage("Ready",3000)
         except Exception as e:self.error(e)
+    def toggle_log(self):
+        shown=not self.log.isVisible();self.log.setVisible(shown);self.log_toggle.setText("Activity ▾" if shown else "Activity ▸")
+    def reveal_project(self):
+        if self.project_path:
+            from PySide6.QtGui import QDesktopServices
+            QDesktopServices.openUrl(QUrl.fromLocalFile(self.project_path))
     def home_tab(self):
-        self.home=QWidget();l=layout_of(self.home,margins=(25,20,25,20),spacing=14)
-        l.addWidget(label("Development workspace","heading"));l.addWidget(label("Create, inspect, repair and package projects from one local application.","muted"))
+        self.home=QWidget();l=layout_of(self.home,margins=(20,18,20,18),spacing=12)
+        l.addWidget(label("Project dashboard","heading"))
         r=QHBoxLayout()
-        for title,desc,fn in [("Open existing project","Load source folder and discover its stack.",self.open_folder),("Create new project","Start an independent tool, bot or website.",self.new_project),("Import ZIP project","Extract into a clean local workspace.",self.import_zip)]:
-            g=QGroupBox(title);gl=layout_of(g);d=label(desc,"muted");d.setWordWrap(True);gl.addWidget(d);gl.addStretch();gl.addWidget(button("Continue",fn,True));r.addWidget(g,1)
-        l.addLayout(r);self.home_summary=QTextBrowser();self.home_summary.setOpenExternalLinks(False);l.addWidget(self.home_summary,1);self.tabs.addTab(self.home,"Overview")
+        for title,desc,fn in [("Open project","Open an existing source directory.",self.open_folder),("New project","Managed workspace and folders.",self.new_project),("Import archive","Extract ZIP and detect the stack.",self.import_zip)]:
+            g=QGroupBox(title);gl=layout_of(g);d=label(desc,"muted");d.setWordWrap(True);gl.addWidget(d);gl.addWidget(button(title,fn,True));r.addWidget(g,1)
+        l.addLayout(r)
+        actions=QHBoxLayout();actions.addWidget(button("Prepare environment",self.prepare_environment,True));actions.addWidget(button("Build & verify",lambda:self.start_verify(True)));actions.addWidget(button("AI assistant",lambda:self.tabs.setCurrentWidget(self.chat_page)));actions.addStretch();l.addLayout(actions)
+        self.home_summary=QTextBrowser();self.home_summary.setOpenExternalLinks(False);l.addWidget(self.home_summary,1);self.tabs.addTab(self.home,"Overview")
     def chat_tab(self):
-        self.chat_page=QWidget();l=layout_of(self.chat_page,margins=(10,10,10,10));split=QSplitter(Qt.Orientation.Horizontal);l.addWidget(split,1)
-        side=QWidget();sl=layout_of(side,margins=(2,2,4,2));sl.addWidget(label("CONVERSATIONS","section"));self.chats=QListWidget();self.chats.itemClicked.connect(self.load_chat_item);sl.addWidget(self.chats,1);sl.addWidget(button("+ New conversation",self.new_chat));sl.addWidget(button("Delete conversation",self.delete_chat,danger=True));split.addWidget(side)
-        main=QWidget();ml=layout_of(main,margins=(10,2,4,2));self.chat_display=QTextBrowser();self.chat_display.setOpenExternalLinks(False);ml.addWidget(self.chat_display,1)
-        self.attachment_label=label("No attachments","muted");ml.addWidget(self.attachment_label);self.prompt=QPlainTextEdit();self.prompt.setPlaceholderText("Describe the tool, fix, workflow or question…");self.prompt.setMaximumHeight(110);ml.addWidget(self.prompt)
-        row=QHBoxLayout();row.addWidget(button("Attach project file",self.attach_chat));row.addWidget(button("Clear attachments",self.clear_attachments));self.mode=QComboBox();self.mode.addItems(["Ask","Autonomous agent","Modify DAG"]);row.addWidget(self.mode);row.addStretch();self.send=button("Send",self.send_chat,True);row.addWidget(self.send);ml.addLayout(row)
-        flags=QHBoxLayout();self.commands=QCheckBox("Execute project commands");self.commands.setChecked(True);self.online=QCheckBox("Online research and downloads");self.online.setChecked(True);flags.addWidget(self.commands);flags.addWidget(self.online);flags.addStretch();ml.addLayout(flags);split.addWidget(main);split.setSizes([210,970]);self.tabs.addTab(self.chat_page,"AI Assistant")
+        self.chat_page=QWidget();l=layout_of(self.chat_page,margins=(8,8,8,8));split=QSplitter(Qt.Orientation.Horizontal);l.addWidget(split,1)
+        side=QWidget();side.setMaximumWidth(220);sl=layout_of(side,margins=(5,5,5,5));r=QHBoxLayout();r.addWidget(label("CONVERSATIONS","section"));r.addStretch();r.addWidget(button("+",self.new_chat));sl.addLayout(r)
+        self.chats=QListWidget();self.chats.itemClicked.connect(self.load_chat_item);sl.addWidget(self.chats,1);sl.addWidget(button("Delete",self.delete_chat,danger=True));split.addWidget(side)
+        main=QWidget();ml=layout_of(main,margins=(8,4,4,4),spacing=6)
+        header=QHBoxLayout();header.addWidget(label("Local AI assistant","heading"));header.addStretch();header.addWidget(button("Prepare project",self.prepare_environment));header.addWidget(button("Build",lambda:self.start_verify(True)));ml.addLayout(header)
+        self.chat_display=QTextBrowser();self.chat_display.setObjectName("chatHistory");self.chat_display.setOpenExternalLinks(False);ml.addWidget(self.chat_display,1)
+        self.chat_progress=label("","muted");self.chat_progress.setWordWrap(True);ml.addWidget(self.chat_progress)
+        self.attachment_label=label("","muted");self.attachment_label.setWordWrap(True);self.attachment_label.hide();ml.addWidget(self.attachment_label)
+        self.prompt=PromptEdit();self.prompt.setObjectName("composer");self.prompt.setPlaceholderText("Ask or tell AI what to do…   Enter to send · Shift+Enter for new line");self.prompt.setFixedHeight(64);self.prompt.submitted.connect(self.send_chat);ml.addWidget(self.prompt)
+        row=QHBoxLayout();row.addWidget(button("Attach",self.attach_chat));self.clear_attach=button("Clear",self.clear_attachments);self.clear_attach.hide();row.addWidget(self.clear_attach)
+        self.mic=button("Mic",self.toggle_voice);self.mic.setObjectName("voiceButton");self.mic.setToolTip("Push to talk · Ctrl+Shift+M · click again to transcribe and execute");row.addWidget(self.mic);row.addWidget(button("Read reply",self.read_reply))
+        self.mode=QComboBox();self.mode.addItems(["Auto","Ask only","Autonomous agent","Modify DAG"]);self.mode.setCurrentIndex(0);row.addWidget(self.mode);row.addStretch();self.send=button("Send ↵",self.send_chat,True);row.addWidget(self.send);ml.addLayout(row)
+        flags=QHBoxLayout();self.commands=QCheckBox("Execute actions");self.commands.setChecked(True);self.online=QCheckBox("Online resources");self.online.setChecked(self.settings.get("online",True));flags.addWidget(self.commands);flags.addWidget(self.online);flags.addStretch();ml.addLayout(flags)
+        split.addWidget(main);split.setSizes([188,950]);split.setStretchFactor(1,1);self.tabs.addTab(self.chat_page,"AI Assistant")
+    def prepare_environment(self):
+        self.safe(lambda:self.start_job(self.req("setup_environment",online=self.online.isChecked())))
+    def toggle_voice(self):
+        if self.transcribing:return
+        if self.recording:
+            try:data,rate=self.recorder.stop()
+            except Exception as e:self.recording=False;self.mic.setText("Mic");self.error(e);return
+            self.recording=False;self.mic.setProperty("recording",False);self.mic.style().unpolish(self.mic);self.mic.style().polish(self.mic)
+            self.transcribing=True;self.mic.setEnabled(False);self.mic.setText("Transcribing…")
+            self.chat_progress.setText("Local voice recognition · first use may download the multilingual speech model.")
+            def work():
+                try:return {"text":self.speech.transcribe(data,rate)}
+                except Exception as e:return {"error":str(e)}
+            self.async_call(work,self.voice_result)
+        else:
+            try:
+                self.recorder.start();self.speech.warmup();self.recording=True;self.mic.setProperty("recording",True);self.mic.style().unpolish(self.mic);self.mic.style().polish(self.mic);self.mic.setText("Stop mic");self.chat_progress.setText("Recording locally… click Stop mic to send.")
+            except Exception as e:self.error("Microphone: "+str(e))
+    def voice_result(self,r):
+        self.transcribing=False;self.mic.setEnabled(True);self.mic.setText("Mic")
+        if "error" in r:self.chat_progress.setText("Voice unavailable: "+r["error"]);return
+        self.voice_origin=True;self.prompt.setPlainText(r["text"]);self.chat_progress.setText("Heard: "+r["text"]);self.send_chat()
+    def read_reply(self):
+        try:
+            from PySide6.QtTextToSpeech import QTextToSpeech
+            if self.tts is None:self.tts=QTextToSpeech(self)
+            if self.tts.state()==QTextToSpeech.State.Speaking:self.tts.stop();return
+            reply=next((r["content"] for r in reversed(self.chat_rows) if r["role"]=="assistant"),"")
+            if reply:self.tts.say(reply)
+        except Exception as e:self.chat_progress.setText("Speech output: "+str(e))
     def dag_tab(self):
         self.dag_page=QWidget();l=layout_of(self.dag_page,margins=(10,10,10,10));bar=QHBoxLayout();self.graph_name=QLineEdit("New workflow");self.graph_name.setMaximumWidth(270);bar.addWidget(self.graph_name);bar.addStretch()
         for text,fn in [("Undo",self.undo_graph),("Save",self.save_graph),("Export build",self.export_dag),("Disconnect selected",lambda:self.canvas.disconnect()),("Delete selected",lambda:self.canvas.remove()),("Fit",lambda:self.canvas.view.fitInView(self.canvas.scene.itemsBoundingRect().adjusted(-50,-50,50,50),Qt.AspectRatioMode.KeepAspectRatio))]:bar.addWidget(button(text,fn))
@@ -237,63 +308,77 @@ class StudioWindow(QMainWindow):
         if pid and pid!=self.pid:self.safe(lambda:self.select_project(pid))
     def choose_project(self,action,**data):
         if self.job:raise ValueError("Stop the active job before switching projects")
-        r=self.req(action,**data);self.select_project(r["project"])
+        r=self.req(action,**data);self.select_project(r["project"],r)
     def open_folder(self):
-        p=QFileDialog.getExistingDirectory(self,"Open source project")
-        if p:self.safe(lambda:self.choose_project("open",path=p))
+        p=QFileDialog.getExistingDirectory(self,"Open source project",self.project_path or self.paths["projects"])
+        if p:self.async_call(lambda:backend.route("open",{"path":p}),lambda r:self.select_project(r["project"],r))
     def new_project(self):
-        p=QFileDialog.getExistingDirectory(self,"Select parent folder")
-        if not p:return
-        n,ok=QInputDialog.getText(self,"Create project","New folder name")
-        if ok and n:self.safe(lambda:self.choose_project("create",path=str(Path(p)/n)))
+        n,ok=QInputDialog.getText(self,"New project","Project name")
+        if ok and n.strip():self.safe(lambda:self.choose_project("create",name=n.strip()))
     def import_zip(self):
-        p,_=QFileDialog.getOpenFileName(self,"Select project ZIP","","ZIP archives (*.zip)")
-        if not p:return
-        dest=QFileDialog.getExistingDirectory(self,"Select empty destination folder")
-        if dest:self.safe(lambda:self.choose_project("import_zip",archive=p,destination=dest))
+        p,_=QFileDialog.getOpenFileName(self,"Import project ZIP",self.paths["downloads"],"ZIP archives (*.zip)")
+        if p:
+            if self.job:self.error("Stop the current task before importing.");return
+            self.async_call(lambda:backend.route("import_zip",{"archive":p}),lambda r:self.select_project(r["project"],r))
     def export_project(self):
         def run():
-            self.need();dest,_=QFileDialog.getSaveFileName(self,"Export project",str(Path(self.project_path).parent/(Path(self.project_path).name+".zip")),"ZIP (*.zip)")
+            self.need();dest,_=QFileDialog.getSaveFileName(self,"Export project",str(Path(self.paths["exports"])/(Path(self.project_path).name+".zip")),"ZIP (*.zip)")
             if dest:self.async_call(lambda:self.req("export_project",destination=dest,include_generated=False),lambda r:self.message("Exported "+r["path"]))
         self.safe(run)
-    def select_project(self,pid):
+    def select_project(self,pid,initial=None):
         if self.job:raise ValueError("Stop the active job before switching projects")
         if self.dirty and QMessageBox.question(self,"Unsaved file","Discard unsaved editor changes?")!=QMessageBox.StandardButton.Yes:self.refresh_projects();return
+        selection=initial if isinstance(initial,dict) else backend.route("select_project",{"project":pid})
         if self.pid and self.pid!=pid:self.req("preview_close")
-        self.pid=pid;self.chat=None;self.file_path=None;self.dirty=False;self.preview=None;self.selection=None;self.attachments=[];self.attachment_label.setText("No attachments");self.web.setUrl(QUrl("about:blank"));self.edit.blockSignals(True);self.edit.clear();self.edit.blockSignals(False);self.code_title.setText("Select a file");self.packet.clear();self.refresh_projects()
-        self.refresh_project();self.canvas.graph=self.req("graph")["graph"];self.graph_name.setText(self.canvas.graph.get("name","Workflow"));self.canvas.states={};self.canvas.redraw();self.show_node(None);self.load_chats();self.refresh_jobs();self.ui_composer.set_project(pid);self.tabs.setCurrentWidget(self.home)
-    def refresh_project(self):
+        self.pid=pid;self.chat=None;self.file_path=None;self.dirty=False;self.preview=None;self.selection=None;self.attachments=[];self.clear_attachments();self.web.setUrl(QUrl("about:blank"));self.edit.blockSignals(True);self.edit.clear();self.edit.blockSignals(False);self.code_title.setText("Select a file");self.packet.clear();self.refresh_projects()
+        self.project_path=str(backend.get_path(pid));
+        if selection.get("recovered_archive"):self.message("Recovered source from "+selection["recovered_archive"])
+        if selection.get("import_warning"):self.message("ZIP recovery: "+selection["import_warning"])
+        self.refresh_project(selection);self.canvas.graph=self.req("graph")["graph"];self.graph_name.setText(self.canvas.graph.get("name","Workflow"));self.canvas.states={};self.canvas.redraw();self.show_node(None);self.load_chats();self.refresh_jobs();self.ui_composer.set_project(pid);self.tabs.setCurrentWidget(self.chat_page)
+    def refresh_project(self,initial=None):
         if not self.pid:return
+        pid=self.pid
         def apply(r):
-            self.project_path=r["path"];self.profile=r["profile"];self.files=r["tree"];self.types.setText(" · ".join(self.profile["types"]));self.render_tree()
+            if pid!=self.pid:return
+            self.project_path=r["path"];self.profile=r["profile"];self.entries=r["tree"];self.files=[f for f in self.entries if f.get("type")!="dir"];self.types.setText(" · ".join(self.profile["types"]));self.path_label.setText(Path(self.project_path).name);self.path_label.setToolTip(self.project_path);self.render_tree()
             old=self.html_entry.currentText();self.html_entry.clear();self.html_entry.addItems([f["path"] for f in self.files if f["path"].lower().endswith((".html",".htm"))])
             if old:self.html_entry.setCurrentText(old)
             # Native overview is driven by real detected files and project manifests.
-            p=Path(self.project_path);self.home_summary.setMarkdown("# "+p.name+"\n**Path:** "+self.project_path+"\n\n**Detected stack:** "+", ".join(self.profile["types"])+"\n\n**Source files:** "+str(len(self.files))+"\n\n**Manifests**\n"+("\n".join("- "+x for x in self.profile["manifests"]) or "- Generic workspace")+"\n\n### Workflow\nOpen a file, inspect its Text Packet, modify through the source editor or local AI, run build checks, and export the completed project.")
+            p=Path(self.project_path);self.home_summary.setMarkdown("# "+p.name+"\n**"+("Environment ready" if r["environment"]["ready"] else "Environment needs preparation")+"** · "+str(len(self.files))+" files\n\n**Project folder**  "+self.project_path+"\n\n**Detected stack**  "+", ".join(self.profile["types"])+"\n\n**Python**  "+str(r["environment"]["python"])+"\n\n**Node**  "+str(r["environment"]["node"] or "Not installed")+"\n\n**Manifests**\n"+("\n".join("- "+x for x in r["environment"]["requirements"]) or "- No dependency manifests found")+"\n\n**Exports**  "+self.paths["exports"])
             while self.detected_layout.count():
                 it=self.detected_layout.takeAt(0)
                 if it.widget():it.widget().deleteLater()
             for c in self.profile["commands"]:self.detected_layout.addWidget(button(c["label"],lambda _,c=c:self.start_command(c["argv"])))
             self.detected_layout.addStretch()
-        self.async_call(lambda:self.req("refresh"),apply)
+        if isinstance(initial,dict):apply(initial)
+        else:self.async_call(lambda:backend.route("refresh",{"project":pid}),apply)
     def render_tree(self):
         self.tree.clear();prefix={};q=self.search.text().casefold()
-        for f in self.files:
-            rel=f["path"]
-            if q and q not in rel.casefold():continue
-            parts=rel.split("/");parent=None
-            for i,part in enumerate(parts[:-1]):
+        def folder(parts):
+            parent=None
+            for i,part in enumerate(parts):
                 k="/".join(parts[:i+1])
                 if k not in prefix:
-                    item=QTreeWidgetItem([part,""]);item.setData(0,Qt.ItemDataRole.UserRole,None)
+                    item=QTreeWidgetItem(["▸ "+part,""]);item.setData(0,Qt.ItemDataRole.UserRole,None);item.setToolTip(0,k)
                     if parent:parent.addChild(item)
                     else:self.tree.addTopLevelItem(item)
                     prefix[k]=item
                 parent=prefix[k]
-            item=QTreeWidgetItem([parts[-1],str(f["bytes"])]);item.setData(0,Qt.ItemDataRole.UserRole,rel);item.setToolTip(0,rel)
+            return parent
+        for f in sorted(self.entries,key=lambda x:(x.get("type")!="dir",x["path"].casefold())):
+            rel=f["path"]
+            if q and q not in rel.casefold():continue
+            parts=rel.split("/")
+            if f.get("type")=="dir":folder(parts);continue
+            parent=folder(parts[:-1]);size=f["bytes"];display=str(size)+" B" if size<1024 else f"{size/1024:.1f} KB" if size<1024*1024 else f"{size/1024/1024:.1f} MB"
+            item=QTreeWidgetItem([parts[-1],display]);item.setData(0,Qt.ItemDataRole.UserRole,rel);item.setToolTip(0,rel)
             if parent:parent.addChild(item)
             else:self.tree.addTopLevelItem(item)
         if q:self.tree.expandAll()
+        else:
+            for i in range(self.tree.topLevelItemCount()):
+                item=self.tree.topLevelItem(i)
+                if item.childCount():item.setExpanded(True)
     def tree_open(self,item,column):
         rel=item.data(0,Qt.ItemDataRole.UserRole)
         if rel:self.open_file(rel)
@@ -304,10 +389,36 @@ class StudioWindow(QMainWindow):
                 self.req("new_file",path=p,text="");self.refresh_project();self.open_file(p)
         self.safe(run)
     def import_file(self):
-        def run():
-            self.need();p,_=QFileDialog.getOpenFileName(self,"Import local file")
-            if p:self.async_call(lambda:self.req("import_file",source=p),lambda r:(self.refresh_project(),self.message("Imported")))
-        self.safe(run)
+        paths,_=QFileDialog.getOpenFileNames(self,"Add source files or ZIP projects",self.project_path or self.paths["downloads"])
+        if paths:self.import_paths(paths)
+    def import_paths(self,paths,attach=False):
+        if self.job:self.error("Stop current task before importing.");return
+        pid=self.pid
+        def work():
+            results=[];current=pid
+            for path in paths:
+                source=Path(path)
+                if source.is_dir():r=backend.route("open",{"path":str(source)});current=r["project"];results.append(r);continue
+                if attach:
+                    root=backend.get_path(current)
+                    if source.resolve().is_relative_to(root) and source.suffix.lower()!=".zip":
+                        results.append({"path":source.resolve().relative_to(root).as_posix()});continue
+                r=backend.route("import_file",{"project":current,"source":str(source)});current=r.get("project",current);results.append(r)
+            return {"project":current,"results":results}
+        def apply(result):
+            if result["project"]!=self.pid:self.select_project(result["project"])
+            else:self.refresh_project()
+            if attach:
+                for r in result["results"]:
+                    if not r.get("extracted") and not r.get("project") and r.get("path") and r["path"] not in self.attachments:self.attachments.append(r["path"])
+                self.show_attachments()
+            self.message("Imported "+str(len(result["results"]))+" item(s)")
+        self.async_call(work,apply)
+    def dragEnterEvent(self,event):
+        if event.mimeData().hasUrls() and all(x.isLocalFile() for x in event.mimeData().urls()):event.acceptProposedAction()
+        else:event.ignore()
+    def dropEvent(self,event):
+        self.import_paths([x.toLocalFile() for x in event.mimeData().urls()]);event.acceptProposedAction()
     def open_file(self,rel):
         if self.dirty and QMessageBox.question(self,"Unsaved source","Discard unsaved changes?")!=QMessageBox.StandardButton.Yes:return
         def apply(r):
@@ -354,11 +465,21 @@ class StudioWindow(QMainWindow):
             item=QListWidgetItem(c["title"]);item.setData(Qt.ItemDataRole.UserRole,c["id"]);self.chats.addItem(item)
             if c["id"]==self.chat:self.chats.setCurrentItem(item)
         self.render_chat()
+    def render_messages(self,live=""):
+        parts=['<html><body style="background:#171b25;color:#e7ebf6;font-family:Segoe UI;font-size:14px;">']
+        if not self.chat_rows and not live:parts.append('<h2 style="color:#bcc6ff">What are we building?</h2><p style="color:#abb6cc">Import a project, ask for a fix, or say “setup environment”. The assistant uses the selected project automatically.</p>')
+        rows=list(self.chat_rows)+([{"role":"assistant","content":live}] if live else [])
+        for r in rows:
+            user=r["role"]=="user";name="You" if user else "AethexFlow AI"
+            # QTextDocument renders Markdown but disables raw HTML; escape it first.
+            from PySide6.QtGui import QTextDocument
+            d=QTextDocument();d.setMarkdown(str(r["content"]).replace("<","&lt;").replace(">","&gt;"));raw=d.toHtml()
+            body=re.search(r"<body[^>]*>(.*)</body>",raw,re.S);content=body.group(1) if body else html.escape(str(r["content"])).replace("\n","<br>")
+            parts.append(f'<table width="100%" cellspacing="0" cellpadding="10" bgcolor="{("#293742" if user else "#212736")}"><tr><td><b style="color:{("#a8e8d4" if user else "#b5c1ff")}">{name}</b><br>{content}</td></tr></table><p style="font-size:4px"> </p>')
+        parts.append("</body></html>");self.chat_display.setHtml("".join(parts));self.chat_display.moveCursor(QTextCursor.MoveOperation.End)
     def render_chat(self):
         if not self.chat:return
-        rows=self.req("chat",chat=self.chat)["messages"];parts=[]
-        for r in rows:parts.append("**"+("You" if r["role"]=="user" else "AethexFlow · local AI")+"**\n\n"+r["content"]+"\n\n---")
-        self.chat_base="\n\n".join(parts);self.chat_display.setMarkdown(self.chat_base);self.chat_display.moveCursor(QTextCursor.MoveOperation.End)
+        self.chat_rows=self.req("chat",chat=self.chat)["messages"];self.render_messages()
     def load_chat_item(self,item):
         if self.job:return
         self.chat=item.data(Qt.ItemDataRole.UserRole);self.render_chat()
@@ -372,19 +493,32 @@ class StudioWindow(QMainWindow):
         if self.chat and not self.job:self.safe(lambda:self.req("delete_chat",chat=self.chat));self.chat=None;self.load_chats()
     def attach_chat(self):
         if not self.pid:return
-        names=[f["path"] for f in self.files]
-        if not names:return
-        rel,ok=QInputDialog.getItem(self,"Attach project source","File",names,0,False)
-        if ok and rel not in self.attachments:self.attachments.append(rel);self.attachment_label.setText("Attached: "+", ".join(self.attachments))
-    def clear_attachments(self):self.attachments=[];self.attachment_label.setText("No attachments")
+        paths,_=QFileDialog.getOpenFileNames(self,"Attach local files",self.project_path or self.paths["projects"])
+        if paths:self.import_paths(paths,attach=True)
+    def show_attachments(self):
+        self.attachment_label.setText("Attached: "+", ".join(self.attachments) if self.attachments else "")
+        self.attachment_label.setVisible(bool(self.attachments));self.clear_attach.setVisible(bool(self.attachments))
+    def clear_attachments(self):
+        self.attachments=[];self.show_attachments()
+    def direct_control(self,cmd,text):
+        controls={"stop":lambda:self.job_action("stop"),"pause":lambda:self.job_action("pause"),"resume":lambda:self.job_action("resume"),
+                  "tab_workflow":lambda:self.tabs.setCurrentWidget(self.dag_page),"tab_visual":lambda:self.tabs.setCurrentWidget(self.visual_page),
+                  "tab_attacher":lambda:self.tabs.setCurrentWidget(self.ui_composer),"settings":self.settings_dialog,"open":self.open_folder,"import":self.import_zip,
+                  "preview":self.preview_static,"files":lambda:self.tree.setFocus()}
+        if cmd not in controls:return False
+        controls[cmd]();self.chat_progress.setText("Command: "+text);return True
     def send_chat(self):
         def run():
-            self.need()
-            if self.job:raise ValueError("A task is already active")
-            text=self.prompt.toPlainText().strip()
+            self.need();text=self.prompt.toPlainText().strip()
             if not text:return
+            mode=["auto","ask","agent","workflow"][self.mode.currentIndex()]
+            cmd=intent(text) if mode in ("auto","agent") else None
+            if cmd and self.direct_control(cmd,text):self.prompt.clear();self.voice_origin=False;return
+            if self.job:raise ValueError("A task is already active")
+            m=re.match(r"^(?:create|new)\s+(?:project)\s+(.+)$",text,re.I)
+            if m and mode in ("auto","agent"):self.choose_project("create",name=m.group(1).strip());self.prompt.clear();return
             if not self.chat:self.chat=self.req("new_chat")["chat"]
-            r=self.req("send_chat",chat=self.chat,message=text,mode=["ask","agent","workflow"][self.mode.currentIndex()],attachments=self.attachments,commands=self.commands.isChecked(),online=self.online.isChecked())
+            r=self.req("send_chat",chat=self.chat,message=text,mode=mode,attachments=self.attachments,commands=self.commands.isChecked(),online=self.online.isChecked())
             self.prompt.clear();self.clear_attachments();self.chat_live="";self.render_chat();self.start_job(r)
         self.safe(run)
     def show_node(self,n):
@@ -527,7 +661,7 @@ class StudioWindow(QMainWindow):
     def install(self):self.safe(lambda:self.start_job(self.req("install",manager="python" if self.manager.currentIndex()==0 else "npm",package=self.spec.text())))
     def start_command(self,argv):self.safe(lambda:self.start_job(self.req("command",argv=argv)))
     def custom_command(self):self.safe(lambda:self.start_command(json.loads(self.custom_cmd.text())))
-    def start_verify(self,build):self.safe(lambda:self.start_job(self.req("verify",build=build)))
+    def start_verify(self,build):self.safe(lambda:self.start_job(self.req("verify",build=build,online=self.online.isChecked())))
     def rollback(self):
         if QMessageBox.question(self,"Rollback","Restore latest tracked file edits?") == QMessageBox.StandardButton.Yes:self.safe(lambda:self.req("rollback"));self.refresh_project()
     def refresh_jobs(self):
@@ -541,7 +675,7 @@ class StudioWindow(QMainWindow):
     def inspect_job(self,item):QMessageBox.information(self,"Job evidence",str(item.data(Qt.ItemDataRole.UserRole)))
     def start_job(self,r):
         if self.job and self.job!=r["job"]:raise ValueError("Another task is running")
-        self.job=r["job"];self.offset=0;self.log.clear();self.job_label.setText("Running");self.send.setEnabled(False)
+        self.job=r["job"];self.offset=0;self.log.clear();self.job_label.setText("Running");self.chat_progress.setText("Running locally…");self.send.setEnabled(False)
     def job_action(self,action):
         if self.job:self.safe(lambda:self.req(action,job=self.job));self.log.appendPlainText(action+" requested")
     def poll(self):
@@ -551,29 +685,44 @@ class StudioWindow(QMainWindow):
             for e in r["events"]:
                 kind=e.get("kind")
                 if kind=="token":
-                    self.chat_live+=e.get("text","");self.chat_display.setMarkdown(getattr(self,"chat_base","")+"\n\n**AethexFlow · local AI**\n\n"+self.chat_live);self.chat_display.moveCursor(QTextCursor.MoveOperation.End)
+                    self.chat_live+=e.get("text","");self.render_messages(self.chat_live)
                 elif kind=="state":
                     self.canvas.states[e["node"]]=e["status"];self.log.appendPlainText(e["node"]+" → "+e["status"]+" "+e.get("error",""));self.canvas.redraw()
                 elif kind=="workflow":
                     self.canvas.graph=e["graph"];self.graph_name.setText(self.canvas.graph.get("name","Workflow"));self.canvas.redraw()
-                elif kind=="finish":self.log.appendPlainText(pretty(e.get("result",{})))
-                elif e.get("message"):self.log.appendPlainText(str(e["message"]))
+                elif kind=="preview":
+                    self.preview=e["preview"];self.selection=None;self.preview_nonce=None;self.web.setUrl(QUrl(self.preview["url"]));self.show_visual()
+                elif kind=="ui_updated":
+                    composer=self.ui_composer;composer.refresh_pages()
+                    if composer.page["id"]==e["page"]:
+                        composer.page=composer.store().get(e["page"]);composer.refresh_pages();composer.render_outline();composer.refresh_preview()
+                elif kind=="finish":
+                    result=e.get("result",{});self.log.appendPlainText(str(result.get("message") or result.get("error") or e.get("status") or "Task completed") if isinstance(result,dict) else str(result))
+                elif e.get("message"):
+                    self.log.appendPlainText(str(e["message"]));self.chat_progress.setText(str(e["message"])[:230]);self.job_label.setText(str(e["message"])[:110])
             if not r["active"]:
-                self.job=None;self.chat_live="";self.job_label.setText(r["status"]);self.send.setEnabled(True);self.refresh_project();self.refresh_jobs();self.load_chats()
+                self.job=None;self.chat_live="";self.job_label.setText(r["status"].capitalize());self.chat_progress.setText("Task "+r["status"]);self.send.setEnabled(True);self.refresh_project();self.refresh_jobs();self.load_chats()
+                if self.voice_origin:self.voice_origin=False;self.read_reply()
         except Exception as e:self.log.appendPlainText(str(e))
     def runtime_status(self):
-        r=self.req("runtime");self.runtime_badge.setText("GGUF · "+(r["model"]+" · Ready" if r["state"]=="ready" else r["state"].replace("_"," ")));self.runtime_badge.setToolTip(r.get("error",""))
+        r=self.req("runtime");self.runtime_badge.setText("AI · "+("Ready" if r["state"]=="ready" else r["state"].replace("_"," ")));self.runtime_badge.setToolTip(r.get("model","")+"\n"+r.get("error",""))
     def first_setup(self):
-        self.statusBar().showMessage("First-time setup: choose your Python, llama-server and GGUF once.")
-        self.settings_dialog()
+        self.statusBar().showMessage("Select your GGUF and llama-server in Settings; workspace and file tools work without a model.")
     def settings_dialog(self):
-        d=QDialog(self);d.setWindowTitle("Local runtime · one-time setup");d.resize(690,560);l=layout_of(d,margins=(20,18,20,18));l.addWidget(label("Local model and runtime","heading"));l.addWidget(label("Settings persist locally. Subsequent launches start the model automatically.","muted"));form=QFormLayout();l.addLayout(form);s=self.req("init")["settings"];fields={}
+        d=QDialog(self);d.setWindowTitle("Local runtime · one-time setup");d.resize(720,570);l=layout_of(d,margins=(20,18,20,18));l.addWidget(label("Local model and runtime","heading"));l.addWidget(label("Settings persist locally. Subsequent launches start the model automatically.","muted"));form=QFormLayout();l.addLayout(form);s=self.req("init")["settings"];fields={}
         for k,name in [("python","Python executable"),("llama","llama-server executable"),("model","GGUF model"),("mmproj","Vision mmproj (optional)")]:
             w=QWidget();row=layout_of(w,False,(0,0,0,0));i=QLineEdit(s.get(k,""));row.addWidget(i,1)
             def browse(i=i,k=k):
                 p,_=QFileDialog.getOpenFileName(d,"Select "+k,"","GGUF model (*.gguf)" if k in ("model","mmproj") else "Executable files (*)")
                 if p:i.setText(p)
             row.addWidget(button("Browse",browse));form.addRow(name,w);fields[k]=i
+        for k,name in [("workspace_root","Managed workspace folder"),("speech_model","Local speech model (optional)")]:
+            w=QWidget();row=layout_of(w,False,(0,0,0,0));i=QLineEdit(s.get(k,"") or (self.paths["workspace"] if k=="workspace_root" else ""));row.addWidget(i,1)
+            i.setPlaceholderText("Automatic multilingual model" if k=="speech_model" else self.paths["workspace"])
+            def browse_dir(i=i,k=k):
+                p=QFileDialog.getExistingDirectory(d,"Select folder",i.text() or self.paths["models"])
+                if p:i.setText(p)
+            row.addWidget(button("Browse",browse_dir));form.addRow(name,w);fields[k]=i
         for k,name in [("context","Context tokens"),("gpu_layers","GPU layers"),("threads","CPU threads"),("max_tokens","Response tokens")]:
             x=QSpinBox();x.setRange(-1 if k=="gpu_layers" else 0,2_147_483_647);x.setValue(int(s[k]));form.addRow(name,x);fields[k]=x
         temp=QDoubleSpinBox();temp.setRange(0,2);temp.setSingleStep(.05);temp.setValue(float(s["temperature"]));form.addRow("Temperature",temp);fields["temperature"]=temp
@@ -584,14 +733,16 @@ class StudioWindow(QMainWindow):
         def store():
             try:
                 for k,w in fields.items():s[k]=w.isChecked() if isinstance(w,QCheckBox) else w.value() if isinstance(w,(QSpinBox,QDoubleSpinBox)) else w.text()
-                self.req("settings",settings=s)
+                old_speech=self.settings.get("speech_model");self.req("settings",settings=s);self.settings=s;self.paths=home_paths()
+                if old_speech!=s.get("speech_model"):self.speech=Speech()
                 if s.get("auto_start"):self.req("runtime_start")
                 d.accept();self.runtime_status()
             except Exception as e:self.error(e)
         save.clicked.connect(store);l.addWidget(buttons);d.exec()
     def closeEvent(self,event):
         if (self.job or self.dirty) and QMessageBox.question(self,"Exit AethexFlow","Stop active tasks and discard unsaved source changes?")!=QMessageBox.StandardButton.Yes:event.ignore();return
-        self.timer.stop();self.runtime_timer.stop();self.preview_timer.stop()
+        self.timer.stop();self.runtime_timer.stop();self.preview_timer.stop();self.recorder.close();
+        if self.tts is not None:self.tts.stop()
         self.preview=None
         self.ui_composer.close_host()
         backend.cleanup();event.accept()

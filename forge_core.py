@@ -38,9 +38,9 @@ def files_in(root,include_generated=False):
 def discover(root):
     names={p.name for p in root.iterdir()};profiles=[];commands=[]
     def add(kind,cmds):profiles.append(kind);commands.extend(cmds)
-    if any(p.suffix==".py" for p in root.iterdir() if p.is_file()) or {"pyproject.toml","requirements.txt","setup.py","setup.cfg"}&names:
+    if any(p.suffix.lower() in (".py",".pyw") for p in root.iterdir() if p.is_file()) or {"pyproject.toml","requirements.txt","requirements-desktop.txt","setup.py","setup.cfg"}&names:
         add("Python",[])
-        if "pyproject.toml" in names or (root/"tests").is_dir():commands.append({"label":"Python tests","argv":[sys.executable,"-m","unittest","discover","-s","tests"]} if (root/"tests").is_dir() else {"label":"Python package check","argv":[sys.executable,"-m","pip","check"]})
+        if "pyproject.toml" in names or (root/"tests").is_dir():commands.append({"label":"Python tests","argv":["python","-m","unittest","discover","-s","tests"]} if (root/"tests").is_dir() else {"label":"Python package check","argv":["python","-m","pip","check"]})
     if "package.json" in names:
         try:scripts=json_load(root/"package.json",{}).get("scripts",{})
         except Exception:scripts={}
@@ -68,9 +68,9 @@ def import_zip(archive,destination):
     with zipfile.ZipFile(archive) as z:
         seen=set()
         for i in z.infolist():
-            n=zip_name(i.filename)
-            if n in seen:raise ValueError("Duplicate ZIP entry")
-            seen.add(n);path_in(destination,n)
+            n=zip_name(i.filename);key=n.casefold() if os.name=="nt" else n
+            if key in seen:raise ValueError("Duplicate ZIP entry")
+            seen.add(key);path_in(destination,n)
             if stat.S_ISLNK(i.external_attr>>16):raise ValueError("ZIP symlinks are not supported")
         for i in z.infolist():
             dest=path_in(destination,zip_name(i.filename))
@@ -209,7 +209,7 @@ class Project:
             if any(re.search(r"[&|<>^%!\r\n]",x) for x in argv):raise ValueError("Unsafe batch argument")
             argv=[os.environ.get("COMSPEC","cmd.exe"),"/d","/s","/c",subprocess.list2cmdline([executable,*argv[1:]])]
         else:argv=[executable,*argv[1:]]
-        self.proc=subprocess.Popen(argv,cwd=folder,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",bufsize=1,start_new_session=os.name!="nt")
+        self.proc=subprocess.Popen(argv,cwd=folder,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",bufsize=1,start_new_session=os.name!="nt",creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
         started=time.monotonic();chunks=deque(maxlen=200);expired=threading.Event();proc=self.proc
         def watchdog():
             while proc.poll() is None:

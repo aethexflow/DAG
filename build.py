@@ -88,7 +88,7 @@ def verify_archive(data):
         if len(z.namelist())!=len(manifest)+1 or set(z.namelist()) != set(manifest)|{"SHA256.json"}:raise ValueError("Source archive manifest mismatch")
         for name,h in manifest.items():
             if digest(z.read(name))!=h:raise ValueError("Source asset checksum mismatch: "+name)
-        for name in ("native_app.py","studio.py","ui_attacher.py","ui_blocks.py","engine.py","requirements-desktop.txt","package.json"):
+        for name in ("native_app.py","studio.py","ui_attacher.py","ui_blocks.py","engine.py","requirements-desktop.txt","requirements-voice.txt","workspace.py","voice.py","package.json"):
             if name not in manifest:raise ValueError("Required source missing: "+name)
     return manifest
 def source_valid(app,manifest):
@@ -176,6 +176,13 @@ class Builder:
             ok,version=self.query([py,"-c",probe])
         if not ok:raise RuntimeError("Qt desktop installation did not pass import verification")
         self.log("Qt / WebEngine ready: "+version)
+    def voice(self,py,app):
+        probe="import faster_whisper,sounddevice; print('Local speech addons ready')"
+        ok,_=self.query([py,"-c",probe])
+        if not ok:
+            self.run([py,"-m","pip","install","--disable-pip-version-check","-r",app/"requirements-voice.txt"])
+        if not self.query([py,"-c",probe])[0]:raise RuntimeError("Local voice addons did not pass import verification")
+        self.log("Local microphone and multilingual speech recognition ready (model fetched on first voice use)")
     def fetch_json(self,url):
         self.check_stop()
         req=urllib.request.Request(url,headers={"User-Agent":"AethexFlow-Studio-Builder/1.0","Accept":"application/json"})
@@ -282,7 +289,7 @@ class Builder:
         finally:
             if stage.exists():shutil.rmtree(stage)
     def install(self,python,model="",llama="",mmproj="",download_llama=False,force_node=False,verify=False,launch=True):
-        self.check_stop();self.log("AethexFlow Studio setup")
+        self.check_stop();self.log("AethexFlow Studio setup / upgrade")
         original=read_json(SETTINGS,{})
         # User-specified local paths override previous values; otherwise preserve existing valid selections.
         def choose(value,key):
@@ -295,7 +302,7 @@ class Builder:
         check_python(python)
         if llama and not Path(llama).expanduser().is_file():raise FileNotFoundError("Selected llama-server not found: "+llama)
         app,release,manifest=install_source(self.root,self.log)
-        base,py=self.venv(python);self.qt(py,app);node=self.prepare_node(force_node);env=self.js(node,app)
+        base,py=self.venv(python);self.qt(py,app);self.voice(py,app);node=self.prepare_node(force_node);env=self.js(node,app)
         selected=self.llama(llama,download_llama)
         if verify:
             # Same complete functional tests from the installed source/environment.
@@ -309,6 +316,7 @@ class Builder:
         config["model"]=str(Path(model).expanduser().resolve()) if model else ""
         config["mmproj"]=str(Path(mmproj).expanduser().resolve()) if mmproj else ""
         config["auto_start"]=True
+        # Keep existing project paths and state; never replace workspace databases.
         # A new downloaded CPU runtime must not inherit incompatible GPU layers.
         if selected and not llama:config["gpu_layers"]=0
         atomic_json(SETTINGS,config)
@@ -431,7 +439,7 @@ def gui():
             if state["builder"]:state["builder"].stop()
             label.configure(text="Stopping setup…");return
         root.destroy()
-    go=ttk.Button(controls,text="Build & launch Studio",command=start);go.pack(side="right")
+    go=ttk.Button(controls,text="Update & launch Studio" if (Path(saved.get("install_target") or default_target())/"installation.json").is_file() else "Build & launch Studio",command=start);go.pack(side="right")
     ttk.Button(controls,text="Cancel / Close",command=cancel).pack(side="right",padx=8)
     def poll():
         try:
@@ -444,7 +452,11 @@ def gui():
                     append("ERROR: "+value);messagebox.showerror("Setup failed",value+"\nSee build.log in the installation folder.",parent=root)
         except queue.Empty:pass
         root.after(120,poll)
-    root.protocol("WM_DELETE_WINDOW",cancel);root.after(120,poll);root.mainloop()
+    root.protocol("WM_DELETE_WINDOW",cancel);root.after(120,poll)
+    # An already-configured installation needs no repeated path selection.
+    if (Path(saved.get("install_target") or default_target())/"installation.json").is_file() and saved.get("python") and Path(saved["python"]).is_file():
+        label.configure(text="Existing setup detected. Updating automatically…");root.after(900,start)
+    root.mainloop()
 
 def main():
     if len(sys.argv)==1:gui();return 0

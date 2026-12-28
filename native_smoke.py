@@ -4,7 +4,8 @@ from pathlib import Path
 def main():
     with tempfile.TemporaryDirectory(prefix="afx-native-smoke-") as tmp:
         os.environ["AFX_FORGE_HOME"]=str(Path(tmp)/"state")
-        from PySide6.QtCore import QEventLoop, QTimer, QUrl
+        from PySide6.QtCore import QEventLoop, QTimer, QUrl, Qt
+        from PySide6.QtTest import QTest
         from PySide6.QtWidgets import QApplication
         from native_app import StudioWindow, STYLE
         import studio
@@ -26,6 +27,23 @@ def main():
             expected=["Overview","AI Assistant","Workflow","Visual editor","UI Attacher","Source & packets","Research & resources","Build & audit"]
             assert [window.tabs.tabText(i) for i in range(window.tabs.count())]==expected
             window.choose_project("open",path=str(root))
+            assert window.mode.currentText()=="Auto" and window.prompt.maximumHeight()==64 and not window.log.isVisible()
+            # Pressing Enter executes the typed setup command without a local inference model.
+            window.prompt.setPlainText("setup environment");QTest.keyClick(window.prompt,Qt.Key.Key_Return)
+            assert window.job and not window.prompt.toPlainText()
+            chat_loop=QEventLoop();chat_timer=QTimer()
+            def check_command():
+                window.poll()
+                if not window.job:chat_loop.quit()
+            chat_timer.timeout.connect(check_command);chat_timer.start(100)
+            chat_timeout=QTimer();chat_timeout.setSingleShot(True);chat_timeout.timeout.connect(chat_loop.quit);chat_timeout.start(15000)
+            chat_loop.exec();chat_timer.stop();chat_timeout.stop()
+            assert not window.job and "prepared" in window.chat_display.toPlainText().lower()
+            window.prompt.setPlainText("open workflow");QTest.keyClick(window.prompt,Qt.Key.Key_Return)
+            assert window.tabs.currentWidget()==window.dag_page
+            window.prompt.setPlainText("first line");QTest.keyClick(window.prompt,Qt.Key.Key_Return,Qt.KeyboardModifier.ShiftModifier)
+            assert "\n" in window.prompt.toPlainText();window.prompt.clear()
+            print("PASS: compressed composer, hidden activity log, Enter deterministic project setup, Shift+Enter, and direct UI commands")
             window.canvas.add("input")
             window.canvas.add("output")
             ids=[n["id"] for n in window.canvas.graph["nodes"]]

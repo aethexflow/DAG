@@ -59,3 +59,13 @@ python dist/build.py --headless --target ./studio-install --no-launch
 ```
 
 For CI the builder installs the actual desktop runtime and adapters, then verifies the source editor and native UI. The model is not downloaded by default.
+
+## Existing installation upgrade: workspace and voice controls
+
+Close the running Studio, then double-click the new standalone `build.py`. It detects the installed release, reuses saved Python, GGUF, llama-server, Node and Qt, installs the missing local speech addons, and opens the updated release without resetting the existing SQLite database, project IDs, conversations, DAGs or UI blocks. The current source release remains on disk.
+
+Projects, Downloads and Exports are created automatically inside the managed workspace; the workspace folder is configurable in Settings. New and imported projects receive assets/files/modules/resources/output/workflows folders. Import and drag-and-drop extract ZIP archives into a unique project directory (or into the current empty project), flatten a normal wrapper directory, and retain an older ZIP-only project's original archive and ID while recovering the actual source. File imports choose a sensible destination and do not overwrite conflicting files. Existing external projects remain at their original path.
+
+**Auto** is the default assistant mode: direct commands such as `setup environment`, `build project`, `run workflow`, `open visual editor`, `pause`, and `stop` operate the backend/UI. Explicit environment setup detects requirements and npm manifests, creates a project-local Python environment, installs missing dependencies, verifies actual command results, and reuses a recorded successful environment. Complex requests use the local GGUF tool-calling agent, with project context, workflow and UI-page read/write tools, preview and export tools. No model is needed for deterministic commands. No program is executed simply because a ZIP was opened. Enter sends; Shift+Enter inserts a new line.
+
+**Mic** (Ctrl+Shift+M) records locally; click again to transcribe and route the command. The first use downloads the multilingual faster-whisper base speech model into the managed model cache (or use your own local CTranslate2 speech model in Settings). Audio stays on the device. Read reply uses the operating system's installed speech voice. Voice requires working microphone/audio hardware and the downloaded model. The execution log is collapsed until opened with Activity.

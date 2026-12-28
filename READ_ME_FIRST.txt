@@ -67,3 +67,11 @@ reuse selected local model/runtime, and launch the native application.
 After installation use the AethexFlow Studio.pyw launcher in the chosen
 installation folder. An internet connection is needed for missing
 addons, not for ordinary local workspace use.
+
+UPDATE YOUR EXISTING STUDIO: close it and open the new standalone build.py.
+Existing settings, projects, chats, workflows, and saved visual blocks remain.
+ZIPs extract into managed projects automatically. The default assistant mode
+is Auto. Say or type "setup environment" to prepare real project dependencies;
+routine controls do not wait for GGUF. Complex code changes use GGUF with tools.
+Press Enter to send (Shift+Enter for newline). Mic is push-to-talk; local speech
+model weights download on first use. Activity log is collapsible.

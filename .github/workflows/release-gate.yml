@@ -32,6 +32,8 @@ jobs:
         run: python integration_test.py
       - name: Visual UI block composer and independent bound workflow
         run: python ui_blocks_test.py
+      - name: Managed paths, ZIP migration, automatic environment and agent controls
+        run: python workspace_test.py
       - name: Standalone installer integrity and upgrade behavior
         run: python bootstrap_test.py
       - name: Runtime lifecycle (mock, POSIX)

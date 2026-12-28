@@ -12,7 +12,7 @@ REQUIRED = (
     "packet_protocol/original/README(3).md", "packet_protocol/original/codec.ts",
     "packet_protocol/original/packet.ts", "packet_protocol/original/packet-schema.json",
     "selftest.py", "integration_test.py", "runtime_test.py",
-    "native_smoke.py", "release_gate.py", "ui_blocks.py", "ui_attacher.py", "ui_blocks_test.py", "build.py", "bootstrap_test.py",
+    "native_smoke.py", "release_gate.py", "ui_blocks.py", "ui_attacher.py", "ui_blocks_test.py", "build.py", "bootstrap_test.py", "workspace.py", "voice.py", "requirements-voice.txt", "workspace_test.py",
 )
 def check():
     for name in REQUIRED:
